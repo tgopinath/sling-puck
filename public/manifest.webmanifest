@@ -1,0 +1,15 @@
+{
+  "name": "Sling Puck",
+  "short_name": "Sling Puck",
+  "description": "A handcrafted wooden tabletop game: stretch the elastic and fire your pucks through the slot.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#352016",
+  "theme_color": "#352016",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

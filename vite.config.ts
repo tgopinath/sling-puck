@@ -1,0 +1,8 @@
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  base: './',
+  build: { target: 'es2020', outDir: 'dist', assetsInlineLimit: 0, chunkSizeWarningLimit: 900 },
+  server: { port: 4317, strictPort: true },
+  test: { include: ['tests/**/*.test.ts'], environment: 'node' },
+} as never);

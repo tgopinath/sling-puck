@@ -1,0 +1,5 @@
+Wood textures from ambientCG (https://ambientcg.com), licensed CC0 1.0 Universal (public domain).
+  oak.jpg    <- Wood049 (1K JPG, Color map), tinted to oak in game at runtime
+  walnut.jpg <- Wood066 (1K JPG, Color map)
+  table.jpg  <- Wood051 (1K JPG, Color map)
+Licence: https://docs.ambientcg.com/license/

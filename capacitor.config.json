@@ -1,0 +1,12 @@
+{
+  "appId": "com.baniantreee.slingpuck",
+  "appName": "Sling Puck",
+  "webDir": "dist",
+  "backgroundColor": "#352016",
+  "android": { "backgroundColor": "#352016" },
+  "ios": { "backgroundColor": "#352016", "contentInset": "never" },
+  "plugins": {
+    "SplashScreen": { "launchAutoHide": false, "backgroundColor": "#352016", "showSpinner": false },
+    "StatusBar": { "style": "DARK", "backgroundColor": "#352016", "overlaysWebView": false }
+  }
+}

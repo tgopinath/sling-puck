@@ -1,0 +1,9 @@
+android
+ios
+release
+resources
+node_modules
+dist
+tests
+scripts
+*.apk

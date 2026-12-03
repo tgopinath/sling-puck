@@ -2,6 +2,8 @@
 
 A premium wooden tabletop sling-puck game for phones (portrait 9:16). Stretch the elastic band, fire your pucks through the narrow slot, and clear your side before your opponent.
 
+**Play:** [in the browser](https://games.baniantreee.com/games/sling-puck) · **Android:** [download the APK](https://github.com/tgopinath/sling-puck/releases/latest/download/sling-puck-1.0.0.apk) (Android 7.0+, works offline)
+
 - **Modes:** Local 2 players on one phone (simultaneous, no turns) and vs AI (Easy / Medium / Hard)
 - **Rules:** *Colour race* (spec rule — get all 5 of your colour across) or *Classic* (shoot any puck on your side, empty it to win)
 - **Match length:** Unlimited, 30 s, 60 s, 90 s (timed matches are decided by pucks moved; equal = draw)

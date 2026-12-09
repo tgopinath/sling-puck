@@ -27,6 +27,19 @@ export interface FrameState {
   hintSides: Side[]; // sides whose grabbable pucks should glow (start of match)
 }
 
+interface Mote {
+  x: number; // world units
+  y: number;
+  vx: number; // world units / s
+  vy: number;
+  t0: number;
+  life: number;
+  size: number; // × puck radius
+  gold: boolean;
+}
+
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 interface Effect {
   kind: 'ring' | 'transfer';
   x: number;
@@ -43,6 +56,8 @@ export class Renderer {
   private staticLayer = document.createElement('canvas');
   private sprites = new Map<string, HTMLCanvasElement>();
   private effects: Effect[] = [];
+  private motes: Mote[] = [];
+  private lastPos = new Map<number, Vec>();
   private dpr = 1;
   /** CSS px per world unit and board centre in CSS px. */
   scale = 30;
@@ -82,6 +97,7 @@ export class Renderer {
     const h = outerH * this.scale;
     this.boardRect = { x: this.cx - w / 2, y: this.cy - h / 2, w, h };
     this.sprites.clear();
+    this.lastPos.clear();
     this.buildStatic();
   }
 
@@ -96,10 +112,21 @@ export class Renderer {
   addImpact(x: number, y: number, strength: number, now: number) {
     if (this.effects.length > 40) this.effects.shift();
     this.effects.push({ kind: 'ring', x, y, t0: now, life: 0.35, strength: Math.min(1, strength / 14) });
+    // hard knocks kick up a few specks of varnish dust
+    if (strength > 8 && !reducedMotion()) this.spawnMotes(x, y, Math.min(6, Math.round(strength / 3)), now, false);
+  }
+
+  private spawnMotes(x: number, y: number, n: number, now: number, gold: boolean) {
+    for (let i = 0; i < n && this.motes.length < 80; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = (gold ? 2.2 : 1.4) * (0.4 + Math.random());
+      this.motes.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, t0: now, life: (gold ? 0.75 : 0.4) + Math.random() * 0.25, size: (gold ? 0.09 : 0.06) + Math.random() * 0.05, gold });
+    }
   }
 
   addTransfer(x: number, y: number, now: number) {
     this.effects.push({ kind: 'transfer', x, y, t0: now, life: 0.9, strength: 1 });
+    if (!reducedMotion()) this.spawnMotes(x, y, 16, now, true);
   }
 
   // ───────────────────────── static board ─────────────────────────
@@ -378,6 +405,13 @@ export class Renderer {
     x.beginPath();
     x.arc(px, py, r * 0.97, 0, Math.PI * 2);
     x.fill();
+    // thin rim light on the lit edge, fixed to the light like the highlight
+    x.strokeStyle = colour === 'white' ? 'rgba(255,255,255,0.7)' : 'rgba(255,255,255,0.22)';
+    x.lineWidth = Math.max(1, r * 0.07);
+    x.lineCap = 'round';
+    x.beginPath();
+    x.arc(px, py, r * 0.9, Math.PI * 1.05, Math.PI * 1.55);
+    x.stroke();
   }
 
   // ───────────────────────── frame ─────────────────────────
@@ -403,12 +437,51 @@ export class Renderer {
         x.arc(p.x, p.y, r * (0.3 + k * 0.9), 0, Math.PI * 2);
         x.stroke();
       } else {
+        if (k < 0.5) {
+          const gr = r * (1.2 + k * 2.4);
+          const fg = x.createRadialGradient(p.x, p.y, r * 0.4, p.x, p.y, gr);
+          fg.addColorStop(0, `rgba(255, 222, 150, ${(0.5 - k) * 0.9})`);
+          fg.addColorStop(1, 'rgba(255, 222, 150, 0)');
+          x.fillStyle = fg;
+          x.beginPath();
+          x.arc(p.x, p.y, gr, 0, Math.PI * 2);
+          x.fill();
+        }
         x.strokeStyle = `rgba(201, 154, 69, ${(1 - k) * 0.9})`;
         x.lineWidth = 3 * (1 - k) + 1;
         x.beginPath();
         x.arc(p.x, p.y, r * (1 + k * 1.6), 0, Math.PI * 2);
         x.stroke();
       }
+    }
+
+    // motion streaks behind fast pucks (from last frame's position; no blur filters)
+    const calm = reducedMotion();
+    for (const p of state.pucks) {
+      const sp = this.toScreen(p.x, p.y);
+      const prev = this.lastPos.get(p.id);
+      this.lastPos.set(p.id, sp);
+      if (calm || !prev || p.held) continue;
+      const dx = sp.x - prev.x, dy = sp.y - prev.y;
+      const len = Math.hypot(dx, dy);
+      if (len < r * 0.22 || len > r * 6) continue;
+      const k = Math.min(1, (len - r * 0.22) / (r * 1.2));
+      const tail = { x: sp.x - (dx / len) * Math.min(r * 4, len * 3.2), y: sp.y - (dy / len) * Math.min(r * 4, len * 3.2) };
+      const tg = x.createLinearGradient(tail.x, tail.y, sp.x, sp.y);
+      const rgb = p.colour === 'white' ? '255, 246, 228' : '40, 26, 18';
+      tg.addColorStop(0, `rgba(${rgb}, 0)`);
+      tg.addColorStop(1, `rgba(${rgb}, ${(p.colour === 'white' ? 0.5 : 0.32) * k})`);
+      x.strokeStyle = tg;
+      x.lineCap = 'round';
+      x.lineWidth = r * 1.5;
+      x.beginPath();
+      x.moveTo(tail.x, tail.y);
+      x.lineTo(sp.x, sp.y);
+      x.stroke();
+    }
+    if (this.lastPos.size > state.pucks.length) {
+      const live = new Set(state.pucks.map((p) => p.id));
+      for (const id of this.lastPos.keys()) if (!live.has(id)) this.lastPos.delete(id);
     }
 
     // shadows
@@ -448,6 +521,21 @@ export class Renderer {
       x.drawImage(spr, -size / 2, -size / 2, size, size);
       x.restore();
       this.gloss(x, sp.x, sp.y, r * scaleUp, p.colour);
+    }
+
+    // dust / sparkle motes (eased drift, fade out)
+    if (this.motes.length) {
+      this.motes = this.motes.filter((m) => now - m.t0 < m.life);
+      for (const m of this.motes) {
+        const t = now - m.t0;
+        const k = t / m.life;
+        const ease = t * (1 - k * 0.5);
+        const mp = this.toScreen(m.x + m.vx * ease, m.y + m.vy * ease);
+        x.fillStyle = m.gold ? `rgba(255, 214, 120, ${(1 - k) * 0.95})` : `rgba(255, 238, 205, ${(1 - k) * 0.7})`;
+        x.beginPath();
+        x.arc(mp.x, mp.y, Math.max(0.8, r * m.size * (m.gold ? 1 - k * 0.5 : 1)), 0, Math.PI * 2);
+        x.fill();
+      }
     }
 
     // bands (after pucks: the rubber hugs the puck's back edge)

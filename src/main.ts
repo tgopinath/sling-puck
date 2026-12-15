@@ -17,6 +17,7 @@ import { EMPTY_STATS, SaveManager, type Stats } from './services/SaveManager';
 import { SettingsManager } from './services/SettingsManager';
 import { UIManager } from './ui/UIManager';
 import { native } from './native';
+import { aiWins, award, btScore, cloudSave, initCloud } from './services/Baniantree';
 
 async function boot() {
   const save = new SaveManager();
@@ -43,6 +44,10 @@ async function boot() {
 
   let stats: Stats = { ...EMPTY_STATS, ...save.load<Partial<Stats>>('stats', {}) };
   ui.setStats(stats);
+  initCloud(() => stats, () => {
+    save.save('stats', stats);
+    ui.setStats(stats);
+  });
 
   let lastMode: Mode = 'ai';
   let lastDiff: Difficulty = settings.settings.difficulty;
@@ -78,6 +83,7 @@ async function boot() {
     stats = JSON.parse(JSON.stringify(EMPTY_STATS));
     save.save('stats', stats);
     ui.setStats(stats);
+    cloudSave(stats);
   };
 
   game.onHud = (h) => ui.updateHud(h);
@@ -97,6 +103,21 @@ async function boot() {
     }
     save.save('stats', stats);
     ui.setStats(stats);
+    cloudSave(stats);
+    if (o.kind === 'win' && !o.winner.isAI) {
+      if (lastMode === 'local') award('table-for-two', 'Table for two', '👥');
+      else {
+        const loser = game.players.find((p) => p.id !== o.winner.id);
+        award('first-win', 'First win', '🥇');
+        if (lastDiff !== 'easy') award('beat-medium', 'Beat Medium', '🎯');
+        if (lastDiff === 'hard') award('beat-hard', 'Beat Hard', '👑');
+        if (stats.wins.hard >= 5) award('hard-5', 'Hard five', '🔥');
+        if (aiWins(stats) >= 10) award('ten-wins', 'Ten AI wins', '🔟');
+        if (loser && scores[loser.id] === 0) award('flawless', 'Flawless', '✨');
+        if (duration < 30) award('quick-draw', 'Quick draw', '⚡');
+        btScore(aiWins(stats));
+      }
+    }
     native.haptic(o.kind === 'win' && !o.winner.isAI ? 'success' : 'light', settings.settings.haptics);
     setTimeout(() => ui.showOver(o, duration, game.players, scores, lastMode), 450);
   };

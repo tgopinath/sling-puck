@@ -131,3 +131,16 @@ export const PALETTE = {
   black: '#202020',
   gold: '#C99A45',
 };
+
+export type PuckSpeed = 'slow' | 'normal' | 'fast';
+export const SPEED_FACTOR: Record<PuckSpeed, number> = { slow: 0.8, normal: 1, fast: 1.2 };
+
+/** The tuned config with shot and top speeds scaled for the chosen puck speed. */
+export function withPuckSpeed(c: GameConfig, speed: PuckSpeed): GameConfig {
+  const out = cloneConfig(c);
+  const f = SPEED_FACTOR[speed] ?? 1;
+  out.shot.minSpeed *= f;
+  out.shot.maxSpeed *= f;
+  out.physics.maxSpeed *= f;
+  return out;
+}

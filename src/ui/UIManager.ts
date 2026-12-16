@@ -1,5 +1,6 @@
 import type { AudioManager } from '../audio/AudioManager';
-import type { Difficulty, GameConfig, MatchLength, RuleSet } from '../config';
+import type { Difficulty, GameConfig, MatchLength, PuckSpeed, RuleSet } from '../config';
+import type { SeriesLength } from '../core/Series';
 import type { HudData, Mode } from '../core/GameManager';
 import type { Outcome, PlayerInfo } from '../core/ScoreManager';
 import type { Renderer } from '../render/Renderer';
@@ -126,6 +127,20 @@ export class UIManager {
       this.settings.set('matchLength', Number(b.dataset.len) as MatchLength);
       this.syncSettings();
     });
+    $('chips-series').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-series]');
+      if (!b) return;
+      this.click();
+      this.settings.set('series', Number(b.dataset.series) as SeriesLength);
+      this.syncSettings();
+    });
+    $('chips-speed').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-speed]');
+      if (!b) return;
+      this.click();
+      this.settings.set('puckSpeed', b.dataset.speed as PuckSpeed);
+      this.syncSettings();
+    });
     $('chips-rules').addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-rules]');
       if (!b) return;
@@ -230,6 +245,8 @@ export class UIManager {
     soundBtn.classList.toggle('off', !any);
     soundBtn.setAttribute('aria-label', any ? 'Sound on' : 'Sound off');
     document.querySelectorAll<HTMLElement>('#chips-length [data-len]').forEach((b) => b.classList.toggle('on', Number(b.dataset.len) === s.matchLength));
+    document.querySelectorAll<HTMLElement>('#chips-series [data-series]').forEach((b) => b.classList.toggle('on', Number(b.dataset.series) === s.series));
+    document.querySelectorAll<HTMLElement>('#chips-speed [data-speed]').forEach((b) => b.classList.toggle('on', b.dataset.speed === s.puckSpeed));
     document.querySelectorAll<HTMLElement>('#chips-rules [data-rules]').forEach((b) => b.classList.toggle('on', b.dataset.rules === s.rules));
     $('rules-hint').textContent =
       s.rules === 'race'
@@ -286,6 +303,8 @@ export class UIManager {
     if (stats.played) parts.push(`${stats.played} played`);
     if (wins) parts.push(`${wins} AI win${wins === 1 ? '' : 's'}${stats.wins.hard ? ` (${stats.wins.hard} on Hard)` : ''}`);
     if (stats.fastestWin) parts.push(`best ${clock(stats.fastestWin)}`);
+    if (stats.bestTimes?.hard) parts.push(`Hard best ${clock(stats.bestTimes.hard)}`);
+    if (stats.cups) parts.push(`${stats.cups} cup${stats.cups === 1 ? '' : 's'}`);
     $('stats-line').textContent = parts.join(' · ');
   }
 
@@ -399,6 +418,14 @@ export class UIManager {
       this.audio.draw();
     }
     $('dlg-over').hidden = false;
+  }
+
+  /** Running cup score under the result, and the right label on the rematch button. */
+  showSeries(text: string | null, next: 'next' | 'new' | 'rematch') {
+    const el = $('over-series');
+    el.hidden = !text;
+    el.textContent = text ?? '';
+    $('btn-rematch').textContent = next === 'next' ? 'Next game' : next === 'new' ? 'New cup' : 'Rematch';
   }
 
   hideOver() {

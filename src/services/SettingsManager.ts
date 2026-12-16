@@ -1,4 +1,5 @@
-import { DEFAULT_CONFIG, mergeConfig, type Difficulty, type GameConfig, type MatchLength, type RuleSet } from '../config';
+import { DEFAULT_CONFIG, mergeConfig, type Difficulty, type GameConfig, type MatchLength, type PuckSpeed, type RuleSet } from '../config';
+import type { SeriesLength } from '../core/Series';
 import type { SaveManager } from './SaveManager';
 
 export interface Settings {
@@ -11,6 +12,8 @@ export interface Settings {
   matchLength: MatchLength;
   rules: RuleSet;
   difficulty: Difficulty;
+  puckSpeed: PuckSpeed;
+  series: SeriesLength;
 }
 
 const DEFAULTS: Settings = {
@@ -23,6 +26,8 @@ const DEFAULTS: Settings = {
   matchLength: 0,
   rules: 'race',
   difficulty: 'medium',
+  puckSpeed: 'normal',
+  series: 1,
 };
 
 export class SettingsManager {

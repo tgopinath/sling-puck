@@ -18,6 +18,8 @@ import { SettingsManager } from './services/SettingsManager';
 import { UIManager } from './ui/UIManager';
 import { native } from './native';
 import { aiWins, award, btScore, cloudSave, initCloud } from './services/Baniantree';
+import { newSeries, recordGame, winsNeeded, type Series } from './core/Series';
+import { withPuckSpeed } from './config';
 
 async function boot() {
   const save = new SaveManager();
@@ -52,12 +54,15 @@ async function boot() {
   let lastMode: Mode = 'ai';
   let lastDiff: Difficulty = settings.settings.difficulty;
 
-  const startMatch = (mode: Mode, difficulty: Difficulty) => {
+  let series: Series = newSeries(1, ['p1', 'p2']);
+
+  const startMatch = (mode: Mode, difficulty: Difficulty, fresh = true) => {
     lastMode = mode;
     lastDiff = difficulty;
+    if (fresh || series.champion) series = newSeries(settings.settings.series, ['p1', 'p2']);
     input.releaseAll();
     ui.hideOver();
-    game.setConfig(settings.config);
+    game.setConfig(withPuckSpeed(settings.config, settings.settings.puckSpeed));
     const s = settings.settings;
     game.start({ mode, difficulty, rules: s.rules, matchLength: s.matchLength, aimGuide: s.aimGuide, haptics: s.haptics });
     ui.setupHud(game.players, mode);
@@ -70,7 +75,7 @@ async function boot() {
     game.pause();
   };
   ui.onResume = () => game.resume();
-  ui.onRestart = () => startMatch(lastMode, lastDiff);
+  ui.onRestart = () => startMatch(lastMode, lastDiff, false);
   ui.onQuit = () => {
     input.releaseAll();
     game.quit();
@@ -100,10 +105,17 @@ async function boot() {
     else {
       stats.wins[lastDiff]++;
       if (!stats.fastestWin || duration < stats.fastestWin) stats.fastestWin = duration;
+      const bt = (stats.bestTimes ??= {});
+      if (!bt[lastDiff] || duration < bt[lastDiff]!) bt[lastDiff] = duration;
     }
+    series = recordGame(series, o.kind === 'win' ? o.winner.id : null);
+    const cupWon = series.length > 1 && series.champion !== null;
+    const cupForHuman = cupWon && !game.players.find((p) => p.id === series.champion)?.isAI;
+    if (cupForHuman) stats.cups = (stats.cups ?? 0) + 1;
     save.save('stats', stats);
     ui.setStats(stats);
     cloudSave(stats);
+    if (cupForHuman) award(series.length === 5 ? 'cup-5' : 'cup-3', series.length === 5 ? 'Best-of-5 cup' : 'Best-of-3 cup', '🏆');
     if (o.kind === 'win' && !o.winner.isAI) {
       if (lastMode === 'local') award('table-for-two', 'Table for two', '👥');
       else {
@@ -119,7 +131,13 @@ async function boot() {
       }
     }
     native.haptic(o.kind === 'win' && !o.winner.isAI ? 'success' : 'light', settings.settings.haptics);
-    setTimeout(() => ui.showOver(o, duration, game.players, scores, lastMode), 450);
+    const [pa, pb] = game.players;
+    const line = series.length === 1 ? null
+      : `${series.champion ? `${game.players.find((p) => p.id === series.champion)?.name} takes the cup` : `Cup, first to ${winsNeeded(series.length)}`} · ${pa.name} ${series.wins[pa.id]} – ${series.wins[pb.id]} ${pb.name}`;
+    setTimeout(() => {
+      ui.showOver(o, duration, game.players, scores, lastMode);
+      ui.showSeries(line, series.length === 1 ? 'rematch' : series.champion ? 'new' : 'next');
+    }, 450);
   };
 
   // Resize: keep the board 92% wide / ≤70% tall in portrait

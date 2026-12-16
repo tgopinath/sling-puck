@@ -399,3 +399,5 @@ input[type='range'] { accent-color: var(--gold); height: 32px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+.over-series { margin: -4px 0 12px; font-weight: 700; color: var(--gold, #C99A45); text-align: center; }

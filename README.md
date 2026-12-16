@@ -7,7 +7,12 @@ A premium wooden tabletop sling-puck game for phones (portrait 9:16). Stretch th
 - **Modes:** Local 2 players on one phone (simultaneous, no turns) and vs AI (Easy / Medium / Hard)
 - **Rules:** *Colour race* (spec rule — get all 5 of your colour across) or *Classic* (shoot any puck on your side, empty it to win)
 - **Match length:** Unlimited, 30 s, 60 s, 90 s (timed matches are decided by pucks moved; equal = draw)
+- **Cup:** one game, best of 3 or best of 5, with a running score on the result card (draws are replayed)
+- **Puck speed:** Slow, Normal or Fast (scales shot and top speed; fine tuning still lives in Settings → Physics tuning)
+- **Bests:** fastest win overall and per AI level, cups won (on this device, and in your Baniantree account inside the games site)
 - **Platforms:** Android APK, iOS (Xcode project), and the browser
+
+Not added on purpose: power-ups and alternative arenas (they change the traditional board game), and global leaderboards (no server to stop fake scores).
 
 ## Why not Unity
 

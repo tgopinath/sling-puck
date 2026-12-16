@@ -34,6 +34,8 @@ export interface Stats {
   losses: Record<'easy' | 'medium' | 'hard', number>;
   draws: number;
   fastestWin: number | null; // seconds
+  bestTimes?: Partial<Record<'easy' | 'medium' | 'hard', number>>; // fastest win per AI level
+  cups?: number; // best-of-3/5 cups won (vs AI or local)
 }
 
 export const EMPTY_STATS: Stats = {

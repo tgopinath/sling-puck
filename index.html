@@ -93,6 +93,22 @@
           </div>
         </div>
         <div class="field">
+          <span class="field-label">Cup</span>
+          <div class="chips" id="chips-series">
+            <button class="chip" data-series="1">One game</button>
+            <button class="chip" data-series="3">Best of 3</button>
+            <button class="chip" data-series="5">Best of 5</button>
+          </div>
+        </div>
+        <div class="field">
+          <span class="field-label">Puck speed</span>
+          <div class="chips" id="chips-speed">
+            <button class="chip" data-speed="slow">Slow</button>
+            <button class="chip" data-speed="normal">Normal</button>
+            <button class="chip" data-speed="fast">Fast</button>
+          </div>
+        </div>
+        <div class="field">
           <span class="field-label">Rules</span>
           <div class="chips" id="chips-rules">
             <button class="chip" data-rules="race">Colour race</button>
@@ -222,6 +238,7 @@
         </div>
         <h2 id="over-title">You win!</h2>
         <p class="over-sub" id="over-sub"></p>
+        <p class="over-series" id="over-series" hidden></p>
         <div class="over-stats"><div><span>Duration</span><b id="over-time">0:00</b></div><div><span>Score</span><b id="over-score">5 – 3</b></div></div>
         <button class="wood-btn primary" id="btn-rematch">Rematch</button>
         <button class="wood-btn" id="btn-over-menu">Main Menu</button>

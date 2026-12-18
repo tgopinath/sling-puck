@@ -62,9 +62,12 @@ async function boot() {
     if (fresh || series.champion) series = newSeries(settings.settings.series, ['p1', 'p2']);
     input.releaseAll();
     ui.hideOver();
-    game.setConfig(withPuckSpeed(settings.config, settings.settings.puckSpeed));
     const s = settings.settings;
-    game.start({ mode, difficulty, rules: s.rules, matchLength: s.matchLength, aimGuide: s.aimGuide, haptics: s.haptics });
+    const cfg = withPuckSpeed(settings.config, s.puckSpeed);
+    if (s.arena === 'sky') cfg.physics.slideFriction *= 0.8; // the sky board is a little slicker: pucks glide further
+    game.setConfig(cfg);
+    renderer.setArena(s.arena);
+    game.start({ mode, difficulty, rules: s.rules, matchLength: s.matchLength, aimGuide: s.aimGuide, haptics: s.haptics, powerUps: s.powerUps });
     ui.setupHud(game.players, mode);
     ui.show('game');
   };

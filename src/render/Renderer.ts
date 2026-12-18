@@ -25,7 +25,12 @@ export interface FrameState {
   aims: RenderAim[];
   time: number;
   hintSides: Side[]; // sides whose grabbable pucks should glow (start of match)
+  orb?: { x: number; y: number; kind: 'turbo' | 'freeze' } | null;
+  frozenSides?: Side[];
+  turboSides?: Side[];
 }
+
+export type Arena = 'wood' | 'sky';
 
 interface Mote {
   x: number; // world units
@@ -66,6 +71,14 @@ export class Renderer {
   cssW = 0;
   cssH = 0;
   boardRect = { x: 0, y: 0, w: 0, h: 0 }; // outer frame rect, CSS px
+  arena: Arena = 'wood';
+
+  /** Switch the board look (wood = the traditional board, sky = a cloud-white board in the sky). */
+  setArena(a: Arena) {
+    if (a === this.arena) return;
+    this.arena = a;
+    this.resize(this.cssW, this.cssH);
+  }
 
   constructor(canvas: HTMLCanvasElement, private g: BoardGeometry, private frame: number, private tex: Textures) {
     this.canvas = canvas;
@@ -131,6 +144,7 @@ export class Renderer {
 
   // ───────────────────────── static board ─────────────────────────
   private buildStatic() {
+    if (this.arena === 'sky') { this.buildSky(); return; }
     const c = this.staticLayer;
     c.width = this.canvas.width;
     c.height = this.canvas.height;
@@ -317,6 +331,64 @@ export class Renderer {
         x.fill();
         x.restore();
       }
+    }
+  }
+
+  /** Sky arena: a cloud-white board floating in a blue sky, pale-blue surface, white divider, silver pegs. */
+  private buildSky() {
+    const c = this.staticLayer;
+    c.width = this.canvas.width;
+    c.height = this.canvas.height;
+    const x = c.getContext('2d', { willReadFrequently: true })!;
+    x.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const s = this.scale, g = this.g;
+    const sky = x.createLinearGradient(0, 0, 0, this.cssH);
+    sky.addColorStop(0, '#2f7fd6'); sky.addColorStop(0.55, '#7cc3f5'); sky.addColorStop(1, '#d9f0ff');
+    x.fillStyle = sky; x.fillRect(0, 0, this.cssW, this.cssH);
+    // soft clouds drifting behind the board (fixed pattern so it's the same every resize)
+    const clouds = [[0.12, 0.1, 1], [0.8, 0.18, 1.3], [0.3, 0.86, 1.2], [0.88, 0.8, 0.9], [0.55, 0.05, 0.8], [0.05, 0.55, 1.1], [0.95, 0.5, 1]];
+    x.fillStyle = 'rgba(255,255,255,0.75)';
+    for (const [fx, fy, k] of clouds) {
+      const cx = fx * this.cssW, cy = fy * this.cssH, u = s * 0.9 * k;
+      x.beginPath();
+      x.arc(cx, cy, u, 0, Math.PI * 2); x.arc(cx + u * 1.1, cy + u * 0.2, u * 0.8, 0, Math.PI * 2); x.arc(cx - u * 1.1, cy + u * 0.25, u * 0.7, 0, Math.PI * 2);
+      x.fill();
+    }
+    const R = this.boardRect, rOuter = s * 0.9;
+    x.save();
+    x.shadowColor = 'rgba(20, 60, 120, 0.35)'; x.shadowBlur = s * 1.4; x.shadowOffsetY = s * 0.6;
+    x.fillStyle = '#ffffff'; roundRect(x, R.x, R.y, R.w, R.h, rOuter); x.fill();
+    x.restore();
+    const fr = x.createLinearGradient(R.x, R.y, R.x + R.w, R.y + R.h);
+    fr.addColorStop(0, '#ffffff'); fr.addColorStop(1, '#dbe9f7');
+    x.fillStyle = fr; roundRect(x, R.x, R.y, R.w, R.h, rOuter); x.fill();
+    const sx = this.cx - g.halfW * s, sy = this.cy - g.halfH * s, sw = g.halfW * 2 * s, sh = g.halfH * 2 * s;
+    x.save();
+    roundRect(x, sx, sy, sw, sh, s * 0.35); x.clip();
+    const surf = x.createLinearGradient(sx, sy, sx, sy + sh);
+    surf.addColorStop(0, '#bfe3ff'); surf.addColorStop(0.5, '#e8f6ff'); surf.addColorStop(1, '#bfe3ff');
+    x.fillStyle = surf; x.fillRect(sx, sy, sw, sh);
+    x.strokeStyle = 'rgba(60, 130, 200, 0.25)'; x.lineWidth = Math.max(1, s * 0.05);
+    roundRect(x, sx + s * 0.3, sy + s * 0.3, sw - s * 0.6, sh - s * 0.6, s * 0.28); x.stroke();
+    x.fillStyle = 'rgba(60, 130, 200, 0.14)';
+    x.font = `600 ${Math.round(s * 0.62)}px Fraunces, Georgia, serif`;
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.save(); x.translate(this.cx, this.cy + g.halfH * 0.42 * s); x.fillText('SKY ARENA', 0, 0); x.restore();
+    x.save(); x.translate(this.cx, this.cy - g.halfH * 0.42 * s); x.rotate(Math.PI); x.fillText('SKY ARENA', 0, 0); x.restore();
+    x.restore();
+    const t = g.dividerHalf * s, slotEdge = (g.slotHalf + g.postRadius) * s;
+    const div = new Path2D();
+    div.moveTo(sx, this.cy - t); div.lineTo(this.cx - slotEdge, this.cy - t);
+    div.arc(this.cx - slotEdge, this.cy, t, -Math.PI / 2, Math.PI / 2, false); div.lineTo(sx, this.cy + t); div.closePath();
+    div.moveTo(sx + sw, this.cy - t); div.lineTo(this.cx + slotEdge, this.cy - t);
+    div.arc(this.cx + slotEdge, this.cy, t, -Math.PI / 2, Math.PI / 2, true); div.lineTo(sx + sw, this.cy + t); div.closePath();
+    x.save(); x.shadowColor = 'rgba(20, 60, 120, 0.3)'; x.shadowBlur = s * 0.3; x.shadowOffsetY = s * 0.1;
+    x.fillStyle = '#ffffff'; x.fill(div); x.restore();
+    for (const sy2 of [-1, 1]) for (const sx2 of [-1, 1]) {
+      const p = this.toScreen(sx2 * g.pegX, sy2 * g.bandOffset), pr = g.pegRadius * s * 1.25;
+      const pg = x.createRadialGradient(p.x - pr * 0.4, p.y - pr * 0.4, pr * 0.1, p.x, p.y, pr);
+      pg.addColorStop(0, '#ffffff'); pg.addColorStop(0.6, '#b8c6d6'); pg.addColorStop(1, '#6d7f93');
+      x.fillStyle = pg; x.beginPath(); x.arc(p.x, p.y, pr, 0, Math.PI * 2); x.fill();
     }
   }
 
@@ -569,6 +641,37 @@ export class Renderer {
 
     // aim indicators
     for (const aim of state.aims) this.drawAim(x, aim, state.pucks.find((p) => p.id === aim.puckId));
+    this.drawPower(x, state);
+  }
+
+  /** Power-up orb, a frost veil over a frozen half and a warm edge on a turbo half. */
+  private drawPower(x: CanvasRenderingContext2D, state: FrameState) {
+    const s = this.scale, g = this.g, now = state.time;
+    const sx = this.cx - g.halfW * s, sw = g.halfW * 2 * s, hh = g.halfH * s;
+    for (const side of state.frozenSides ?? []) {
+      x.fillStyle = 'rgba(170, 220, 255, 0.28)';
+      x.fillRect(sx, side === 'top' ? this.cy - hh : this.cy, sw, hh);
+    }
+    for (const side of state.turboSides ?? []) {
+      x.strokeStyle = `rgba(255, 170, 40, ${0.5 + 0.3 * Math.sin(now * 10)})`;
+      x.lineWidth = s * 0.12;
+      x.strokeRect(sx + s * 0.1, side === 'top' ? this.cy - hh + s * 0.1 : this.cy + s * 0.1, sw - s * 0.2, hh - s * 0.2);
+    }
+    const o = state.orb;
+    if (!o) return;
+    const p = this.toScreen(o.x, o.y);
+    const r = 0.55 * s * (1 + 0.08 * Math.sin(now * 6));
+    const col = o.kind === 'turbo' ? ['#fff2c4', '#ffb21e', 'rgba(255,170,30,0)'] : ['#ffffff', '#6fd0ff', 'rgba(90,190,255,0)'];
+    const halo = x.createRadialGradient(p.x, p.y, r * 0.3, p.x, p.y, r * 2);
+    halo.addColorStop(0, col[1]); halo.addColorStop(1, col[2]);
+    x.fillStyle = halo; x.beginPath(); x.arc(p.x, p.y, r * 2, 0, Math.PI * 2); x.fill();
+    const core = x.createRadialGradient(p.x - r * 0.3, p.y - r * 0.3, r * 0.1, p.x, p.y, r);
+    core.addColorStop(0, col[0]); core.addColorStop(1, col[1]);
+    x.fillStyle = core; x.beginPath(); x.arc(p.x, p.y, r, 0, Math.PI * 2); x.fill();
+    x.fillStyle = o.kind === 'turbo' ? '#5a3300' : '#0b3a5c';
+    x.font = `700 ${Math.round(r * 1.1)}px system-ui, sans-serif`;
+    x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText(o.kind === 'turbo' ? '⚡' : '❄', p.x, p.y + r * 0.05);
   }
 
   private drawAim(x: CanvasRenderingContext2D, aim: RenderAim, puck?: RenderPuck) {

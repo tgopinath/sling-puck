@@ -14,6 +14,9 @@ export interface Settings {
   difficulty: Difficulty;
   puckSpeed: PuckSpeed;
   series: SeriesLength;
+  /** optional extras, off/wood by default so the traditional board game stays the default */
+  powerUps: boolean;
+  arena: 'wood' | 'sky';
 }
 
 const DEFAULTS: Settings = {
@@ -28,6 +31,8 @@ const DEFAULTS: Settings = {
   difficulty: 'medium',
   puckSpeed: 'normal',
   series: 1,
+  powerUps: false,
+  arena: 'wood',
 };
 
 export class SettingsManager {

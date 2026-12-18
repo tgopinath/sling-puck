@@ -7,6 +7,7 @@ import type { BodyTag } from './BoardController';
 import type { ShotResult, Vec } from './ElasticBandController';
 import { bandStretch, otherSide } from './geometry';
 import { PhysicsManager } from './PhysicsManager';
+import { PowerUps } from './PowerUps';
 import { startPositions } from './PuckController';
 import { ScoreManager, type Outcome, type PlayerInfo, type PuckState, type Standing } from './ScoreManager';
 import { TerritoryManager } from './TerritoryManager';
@@ -21,6 +22,8 @@ export interface MatchOptions {
   matchLength: MatchLength;
   aimGuide: boolean;
   haptics: boolean;
+  /** optional: orbs that give turbo shots or freeze the other player */
+  powerUps?: boolean;
 }
 
 export interface HudData {
@@ -57,11 +60,14 @@ export class GameManager {
   private pendingOutcome: { o: Outcome; since: number } | null = null;
   private endingSince = 0;
   private now = 0;            // render clock (s)
+  power: PowerUps | null = null;
+  private shooter = new Map<number, string>(); // puck → player whose shot last sent it
 
   onHud: ((h: HudData) => void) | null = null;
   onCountdown: ((n: number) => void) | null = null;
   onOver: ((o: Outcome, duration: number) => void) | null = null;
   onTransfer: ((player: PlayerInfo | null, side: Side) => void) | null = null;
+  onPower: ((kind: 'turbo' | 'freeze', by: PlayerInfo) => void) | null = null;
 
   constructor(private cfg: GameConfig, private renderer: Renderer, private audio: AudioManager) {}
 
@@ -105,9 +111,11 @@ export class GameManager {
     if (aiPlayer) {
       const human = this.players.find((p) => !p.isAI)!;
       this.ai = new AIController(this.physics, this.cfg, opts.difficulty, aiPlayer, human, opts.rules);
-      this.ai.onShot = (_id, shot) => this.shotFeedback(shot, false);
+      this.ai.onShot = (id, shot) => { this.afterShot(id, aiPlayer, shot); this.shotFeedback(shot, false); };
       this.ai.onGrab = () => this.audio.grab();
     }
+    this.shooter.clear();
+    this.power = opts.powerUps ? new PowerUps(this.physics.g, 3) : null;
     this.pointers.clear();
     this.pendingOutcome = null;
     this.acc = 0;
@@ -163,6 +171,7 @@ export class GameManager {
     if (this.state !== 'playing') return false;
     const player = this.playerAt(world);
     if (!player) return false;
+    if (this.power?.isFrozen(player.id, this.clock)) return false;
     // one hand per player
     for (const ptr of this.pointers.values()) if (ptr.player.id === player.id) return false;
     const reach = this.physics.g.r * 1.75;
@@ -193,7 +202,7 @@ export class GameManager {
     if (!ptr) return;
     this.pointers.delete(pid);
     const shot = this.physics.release(ptr.puckId);
-    if (shot && shot.valid) this.shotFeedback(shot, true);
+    if (shot && shot.valid) { this.afterShot(ptr.puckId, ptr.player, shot); this.shotFeedback(shot, true); }
   }
 
   cancelPointer(pid: number) {
@@ -201,6 +210,34 @@ export class GameManager {
     if (!ptr) return;
     this.pointers.delete(pid);
     this.physics.drop(ptr.puckId);
+  }
+
+  /** Remember who shot a puck (for power-ups) and apply turbo to the launch. */
+  private afterShot(puckId: number, player: PlayerInfo, shot: ShotResult) {
+    if (!shot.valid || !this.power) return;
+    this.shooter.set(puckId, player.id);
+    const f = this.power.speedFactor(player.id, this.clock);
+    if (f === 1) return;
+    const b = this.physics.pucks.get(puckId)?.body;
+    if (!b) return;
+    const v = b.getLinearVelocity();
+    b.setLinearVelocity(Vec2(v.x * f, v.y * f));
+  }
+
+  private updatePower() {
+    if (!this.power) return;
+    const pucks = [...this.physics.pucks.values()].map((p) => { const q = p.body.getPosition(); return { id: p.id, x: q.x, y: q.y, held: p.held }; });
+    const ev = this.power.update(this.clock, pucks, this.shooter, (id) => this.players.find((p) => p.id !== id)?.id);
+    if (!ev) return;
+    const by = this.players.find((p) => p.id === ev.by)!;
+    this.renderer.addTransfer(ev.x, ev.y, this.now);
+    this.audio.transfer();
+    if (ev.kind === 'freeze') {
+      const victim = this.players.find((p) => p.id !== ev.by)!;
+      for (const [pid, ptr] of [...this.pointers]) if (ptr.player.id === victim.id) this.cancelPointer(pid);
+      for (const hand of [...this.physics.hands.values()]) if (hand.side === victim.side) this.physics.drop(hand.puckId);
+    }
+    this.onPower?.(ev.kind, by);
   }
 
   private shotFeedback(shot: ShotResult, human: boolean) {
@@ -253,7 +290,9 @@ export class GameManager {
       this.trackTerritory(now);
       if (this.state === 'playing') {
         this.clock += dt;
-        if (this.ai) this.ai.update(now, this.zoneMap(), this.standingOf(this.players.find((p) => !p.isAI)!).score);
+        this.updatePower();
+        const aiFrozen = !!this.ai && !!this.power?.isFrozen(this.players.find((p) => p.isAI)!.id, this.clock);
+        if (this.ai && !aiFrozen) this.ai.update(now, this.zoneMap(), this.standingOf(this.players.find((p) => !p.isAI)!).score);
         this.checkOutcome(now);
       } else {
         // timed match is over: let moving pucks settle (max 3 s) then decide
@@ -380,7 +419,10 @@ export class GameManager {
       });
     }
     const hintSides: Side[] = this.state === 'playing' && this.clock < 5 ? this.players.filter((p) => !p.isAI).map((p) => p.side) : [];
-    return { pucks, aims, time: now, hintSides };
+    const orb = this.power?.orb ? { x: this.power.orb.x, y: this.power.orb.y, kind: this.power.orb.kind } : null;
+    const frozenSides = this.power ? this.players.filter((p) => this.power!.isFrozen(p.id, this.clock)).map((p) => p.side) : [];
+    const turboSides = this.power ? this.players.filter((p) => this.power!.speedFactor(p.id, this.clock) > 1).map((p) => p.side) : [];
+    return { pucks, aims, time: now, hintSides, orb, frozenSides, turboSides };
   }
 
   /** Aim guide: ray from the puck against the board's walls/divider, one bounce. */

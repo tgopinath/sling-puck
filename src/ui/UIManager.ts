@@ -141,6 +141,20 @@ export class UIManager {
       this.settings.set('puckSpeed', b.dataset.speed as PuckSpeed);
       this.syncSettings();
     });
+    $('chips-arena').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-arena]');
+      if (!b) return;
+      this.click();
+      this.settings.set('arena', b.dataset.arena as 'wood' | 'sky');
+      this.syncSettings();
+    });
+    $('chips-power').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-power]');
+      if (!b) return;
+      this.click();
+      this.settings.set('powerUps', b.dataset.power === 'on');
+      this.syncSettings();
+    });
     $('chips-rules').addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('[data-rules]');
       if (!b) return;
@@ -247,6 +261,8 @@ export class UIManager {
     document.querySelectorAll<HTMLElement>('#chips-length [data-len]').forEach((b) => b.classList.toggle('on', Number(b.dataset.len) === s.matchLength));
     document.querySelectorAll<HTMLElement>('#chips-series [data-series]').forEach((b) => b.classList.toggle('on', Number(b.dataset.series) === s.series));
     document.querySelectorAll<HTMLElement>('#chips-speed [data-speed]').forEach((b) => b.classList.toggle('on', b.dataset.speed === s.puckSpeed));
+    document.querySelectorAll<HTMLElement>('#chips-arena [data-arena]').forEach((b) => b.classList.toggle('on', b.dataset.arena === s.arena));
+    document.querySelectorAll<HTMLElement>('#chips-power [data-power]').forEach((b) => b.classList.toggle('on', (b.dataset.power === 'on') === s.powerUps));
     document.querySelectorAll<HTMLElement>('#chips-rules [data-rules]').forEach((b) => b.classList.toggle('on', b.dataset.rules === s.rules));
     $('rules-hint').textContent =
       s.rules === 'race'

@@ -12,7 +12,9 @@ A premium wooden tabletop sling-puck game for phones (portrait 9:16). Stretch th
 - **Bests:** fastest win overall and per AI level, cups won (on this device, and in your Baniantree account inside the games site)
 - **Platforms:** Android APK, iOS (Xcode project), and the browser
 
-Not added on purpose: power-ups and alternative arenas (they change the traditional board game), and global leaderboards (no server to stop fake scores).
+- **Extras (optional, off by default):** *Power-ups* — orbs appear on the board; shoot a puck through one for ⚡ turbo shots (6 s) or ❄ to freeze your opponent (3 s). *Sky arena* — a cloud-white board in the sky, slightly slicker than wood.
+
+Not added on purpose: global leaderboards (no server to stop fake scores).
 
 ## Why not Unity
 

@@ -20,6 +20,13 @@ import { native } from './native';
 import { aiWins, award, btScore, cloudSave, initCloud } from './services/Baniantree';
 import { newSeries, recordGame, winsNeeded, type Series } from './core/Series';
 import { withPuckSpeed } from './config';
+import type { MiniGame, MiniId } from './minigames/MiniGame';
+import { TargetPractice } from './minigames/TargetPractice';
+import { PocketShot } from './minigames/PocketShot';
+import { TrickShots } from './minigames/TrickShots';
+import { TRICK_LEVELS } from './minigames/trickLevels';
+import { asMatchLength, survived, waveSpec } from './minigames/survival';
+import { normalizeBests, recordScore, recordTrick, type MiniBests } from './minigames/bests';
 
 async function boot() {
   const save = new SaveManager();
@@ -56,17 +63,63 @@ async function boot() {
 
   let series: Series = newSeries(1, ['p1', 'p2']);
 
+  // mini-games: what is running now (null = a normal match) and the device's bests
+  type Session = { kind: 'mini'; id: Exclude<MiniId, 'survival'>; level: number } | { kind: 'survival'; wave: number };
+  let session: Session | null = null;
+  let bests: MiniBests = normalizeBests(save.load('minibests', {}));
+  ui.setMiniBests(bests);
+  const saveBests = (b: MiniBests) => { bests = b; save.save('minibests', b); ui.setMiniBests(b); };
+
+  /** Physics config for this device's speed / arena settings. */
+  const matchConfig = () => {
+    const s = settings.settings;
+    const cfg = withPuckSpeed(settings.config, s.puckSpeed);
+    if (s.arena === 'sky') cfg.physics.slideFriction *= 0.8; // the sky board is a little slicker: pucks glide further
+    game.setConfig(cfg);
+    renderer.setArena(s.arena);
+  };
+
+  const startMini = (id: Exclude<MiniId, 'survival'>, level = 1) => {
+    session = { kind: 'mini', id, level };
+    input.releaseAll();
+    ui.hideOver();
+    matchConfig();
+    const lv = TRICK_LEVELS.find((l) => l.id === level) ?? TRICK_LEVELS[0];
+    const mini: MiniGame = id === 'targets' ? new TargetPractice(Math.random, bests.targets)
+      : id === 'carrom' ? new PocketShot(bests.carrom)
+      : new TrickShots(lv, bests.tricks[lv.id] ?? 0);
+    const s = settings.settings;
+    game.start({ mode: 'solo', mini, difficulty: s.difficulty, rules: 'race', matchLength: 0, aimGuide: s.aimGuide, haptics: s.haptics, powerUps: false });
+    ui.setupMiniHud();
+    ui.show('game');
+  };
+
+  const startWave = (wave: number) => {
+    session = { kind: 'survival', wave };
+    input.releaseAll();
+    ui.hideOver();
+    matchConfig();
+    const w = waveSpec(wave);
+    const s = settings.settings;
+    game.start({ mode: 'ai', difficulty: w.difficulty, rules: 'race', matchLength: asMatchLength(w.seconds), aimGuide: s.aimGuide, haptics: s.haptics, powerUps: false, puckCounts: { p1: w.yours, p2: w.theirs } });
+    ui.setupHud(game.players, 'ai');
+    ui.labelPanel('top', `Wave ${wave} · ${w.difficulty[0].toUpperCase()}${w.difficulty.slice(1)}`);
+    ui.show('game');
+  };
+
+  ui.onMini = (id) => (id === 'survival' ? startWave(1) : startMini(id));
+  ui.onTrick = (level) => startMini('tricks', level);
+
   const startMatch = (mode: Mode, difficulty: Difficulty, fresh = true) => {
+    session = null;
+    ui.onRematch = null;
     lastMode = mode;
     lastDiff = difficulty;
     if (fresh || series.champion) series = newSeries(settings.settings.series, ['p1', 'p2']);
     input.releaseAll();
     ui.hideOver();
     const s = settings.settings;
-    const cfg = withPuckSpeed(settings.config, s.puckSpeed);
-    if (s.arena === 'sky') cfg.physics.slideFriction *= 0.8; // the sky board is a little slicker: pucks glide further
-    game.setConfig(cfg);
-    renderer.setArena(s.arena);
+    matchConfig();
     game.start({ mode, difficulty, rules: s.rules, matchLength: s.matchLength, aimGuide: s.aimGuide, haptics: s.haptics, powerUps: s.powerUps });
     ui.setupHud(game.players, mode);
     ui.show('game');
@@ -78,11 +131,17 @@ async function boot() {
     game.pause();
   };
   ui.onResume = () => game.resume();
-  ui.onRestart = () => startMatch(lastMode, lastDiff, false);
+  ui.onRestart = () => {
+    if (session?.kind === 'mini') startMini(session.id, session.level);
+    else if (session?.kind === 'survival') startWave(1); // restart = a fresh run
+    else startMatch(lastMode, lastDiff, false);
+  };
   ui.onQuit = () => {
     input.releaseAll();
     game.quit();
-    ui.show('menu');
+    if (session?.kind === 'mini' && session.id === 'tricks') ui.show('levels', false);
+    else if (session) ui.show('minis', false);
+    else ui.show('menu');
   };
   ui.onTuningChanged = () => {
     renderer.setGeometry(makeGeometry(settings.config.board), settings.config.board.frame);
@@ -95,8 +154,48 @@ async function boot() {
   };
 
   game.onHud = (h) => ui.updateHud(h);
+  game.onMiniHud = (h) => ui.updateMiniHud(h);
   game.onCountdown = (n) => ui.countdown(n);
+  game.onMiniOver = (r) => {
+    if (session?.kind !== 'mini') return;
+    const cur = session;
+    let extra: string | null = null;
+    let button = 'Play again';
+    if (cur.id === 'tricks') {
+      if (r.win) {
+        const { bests: nb, isNew } = recordTrick(bests, cur.level, r.score);
+        saveBests(nb);
+        if (isNew) extra = 'New best for this level';
+        const next = TRICK_LEVELS.find((l) => l.id === cur.level + 1);
+        if (next) { button = `Level ${next.id}`; ui.onRematch = () => startMini('tricks', next.id); }
+        else { button = 'Play again'; extra = 'You solved the last level!'; ui.onRematch = () => startMini('tricks', cur.level); }
+      } else { button = 'Try again'; ui.onRematch = () => startMini('tricks', cur.level); }
+    } else {
+      const { bests: nb, isNew } = recordScore(bests, cur.id, r.score);
+      saveBests(nb);
+      if (isNew && r.score > 0) extra = 'New personal best';
+      ui.onRematch = () => startMini(cur.id, 1);
+    }
+    native.haptic(r.win ? 'success' : 'light', settings.settings.haptics);
+    setTimeout(() => ui.showMiniOver(r, button, extra), 450);
+  };
+
   game.onOver = (o, duration) => {
+    if (session?.kind === 'survival') {
+      const wave = session.wave;
+      const ok = survived(o);
+      const reached = ok ? wave : wave - 1;
+      const { bests: nb, isNew } = recordScore(bests, 'survival', reached);
+      saveBests(nb);
+      native.haptic(ok ? 'success' : 'light', settings.settings.haptics);
+      const next = waveSpec(wave + 1);
+      const r = ok
+        ? { win: true, title: `Wave ${wave} survived`, sub: `Next: AI ${next.difficulty}, ${next.seconds} s, you clear ${next.yours}, it clears ${next.theirs}.`, score: reached, stats: [['Waves', String(reached)], ['Best', String(nb.survival)]] as [string, string][] }
+        : { win: false, title: 'Run over', sub: `The AI took wave ${wave}.`, score: reached, stats: [['Waves survived', String(reached)], ['Best', String(nb.survival)]] as [string, string][] };
+      ui.onRematch = ok ? () => startWave(wave + 1) : () => startWave(1);
+      setTimeout(() => ui.showMiniOver(r, ok ? `Wave ${wave + 1}` : 'New run', isNew && reached > 0 && !ok ? 'New personal best' : null), 450);
+      return;
+    }
     const scores: Record<string, number> = {};
     const pucks = [...game.physics.pucks.values()].map((p) => ({ id: p.id, owner: p.owner, zone: game.territory.zoneOf(p.id) }));
     for (const p of game.players) scores[p.id] = game.score.standing(p, pucks).score;

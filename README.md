@@ -14,7 +14,13 @@ A premium wooden tabletop sling-puck game for phones (portrait 9:16). Stretch th
 
 - **Extras (optional, off by default):** *Power-ups* — orbs appear on the board; shoot a puck through one for ⚡ turbo shots (6 s) or ❄ to freeze your opponent (3 s). *Sky arena* — a cloud-white board in the sky, slightly slicker than wood.
 
-Not added on purpose: global leaderboards (no server to stop fake scores).
+- **Mini-games** (menu → Mini-games), all on the same board, band and physics, each with its own best saved on the device:
+  - *Target practice*: 45 s, numbered targets in the far half (further = worth more, 1–5); two targets with one shot score double. Spent pucks slide back to your band.
+  - *Pocket shot* (carrom-style): knock six black coins (10) and the red queen (50) into four pockets in 12 shots; sinking your own striker is a foul (−10); clearing early earns 5 per shot left.
+  - *Survival*: back-to-back timed waves vs the AI (colour race). Easy → Medium → Hard, then the clock shortens (60 → 30 s), you get more pucks to clear (up to 7) and the AI fewer (down to 3). Lose a wave and the run ends; best = waves survived.
+  - *Trick shots*: 24 bank-shot puzzles (walls, bars, bumpers, the divider and the far band). One puck at a time, three shots, 1–3 stars; solving a level opens the next.
+
+Not added on purpose: global leaderboards (no server to stop fake scores). Mini-game bests are local too.
 
 ## Why not Unity
 
@@ -49,9 +55,11 @@ src/
   input/InputController.ts  multi-touch pointer handling
   render/Renderer.ts        canvas renderer (cached wooden board + dynamic pucks, band, aim, effects)
   audio/AudioManager.ts     synthesised sound effects + music
+  minigames/                MiniGame interface (solo rules plugged into GameManager), TargetPractice, PocketShot,
+                            TrickShots + trickLevels (24 levels, each with a stored solution), survival waves, local bests
   services/SaveManager.ts, SettingsManager.ts
   ui/UIManager.ts, styles.css  splash, menu, setup, how-to, settings, tuning, HUD, pause, win
-tests/                      automated tests (rules, territory, shot maths, physics integrity, AI)
+tests/                      automated tests (rules, territory, shot maths, physics integrity, AI, mini-games)
 scripts/                    headless play-test, perf, icon and splash generators
 public/assets/textures/     ambientCG CC0 wood textures (+ LICENSE.txt)
 android/, ios/              Capacitor native projects
@@ -65,6 +73,12 @@ release/                    built APK
 3. Direction = reverse of the drag vector (anchor − puck), clamped to ±62°. Power = drag distance, clamped between min pull (0.22) and max stretch (2.0), mapped to 4.5–23 units/s with a 1.2 power curve.
 4. On release the puck's velocity is zeroed and a single `applyLinearImpulse` launches it. No transform moves, no scripted motion.
 5. Free pucks that hit a band are thrown back by a damped spring; behind-band space can't be reached any other way.
+
+## Mini-games under the hood
+
+`GameManager` gained a `solo` mode: a `MiniGame` object places its pucks and obstacles (`PhysicsManager.addObstacles`), sees every frame, may veto grabs, and returns a result that ends the run. Shots, the band, friction and bounces are exactly the match's. Survival reuses the normal vs-AI match with per-side puck counts (`MatchOptions.puckCounts`). Bests live under the `slingpuck.minibests` key.
+
+Every trick-shot level has a stored solution that `tests/minigames.test.ts` replays on the real physics, and `tests/trick-solver.test.ts` checks that small aiming errors (±0.1 on the band, ±0.6°, ±3% power) still sink it at least 20% of the time. To design or retune a level, run the brute-force solver: `SOLVE=1 LEVELS=5,6 npx vitest run tests/trick-solver.test.ts`.
 
 ## Run, test, build
 

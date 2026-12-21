@@ -6,8 +6,11 @@ import type { Outcome, PlayerInfo } from '../core/ScoreManager';
 import type { Renderer } from '../render/Renderer';
 import type { Stats } from '../services/SaveManager';
 import type { SettingsManager } from '../services/SettingsManager';
+import type { MiniHud, MiniId, MiniResult } from '../minigames/MiniGame';
+import { isUnlocked, totalStars, type MiniBests } from '../minigames/bests';
+import { TRICK_LEVELS } from '../minigames/trickLevels';
 
-type ScreenId = 'splash' | 'menu' | 'setup' | 'howto' | 'settings' | 'tuning' | 'game';
+type ScreenId = 'splash' | 'menu' | 'setup' | 'howto' | 'settings' | 'tuning' | 'minis' | 'levels' | 'game';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -56,6 +59,11 @@ export class UIManager {
   onQuit: (() => void) | null = null;
   onTuningChanged: (() => void) | null = null;
   onResetStats: (() => void) | null = null;
+  /** result card's main button (defaults to restart) */
+  onRematch: (() => void) | null = null;
+  onMini: ((id: MiniId) => void) | null = null;
+  onTrick: ((levelId: number) => void) | null = null;
+  private bests: MiniBests | null = null;
 
   constructor(private settings: SettingsManager, private audio: AudioManager, private renderer: Renderer) {
     this.bind();
@@ -67,7 +75,7 @@ export class UIManager {
   show(id: ScreenId, push = true) {
     if (push && this.current !== id) this.history.push(this.current);
     this.current = id;
-    for (const s of ['splash', 'menu', 'setup', 'howto', 'settings', 'tuning'] as const) {
+    for (const s of ['splash', 'menu', 'setup', 'howto', 'settings', 'tuning', 'minis', 'levels'] as const) {
       $(`screen-${s}`).hidden = s !== id;
     }
     $('hud').hidden = id !== 'game';
@@ -113,6 +121,20 @@ export class UIManager {
         this.back();
       }),
     );
+    $('mini-list').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-mini]');
+      if (!b) return;
+      this.click();
+      const id = b.dataset.mini as MiniId;
+      if (id === 'tricks') this.show('levels');
+      else this.onMini?.(id);
+    });
+    $('level-grid').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-level]');
+      if (!b || b.disabled) return;
+      this.click();
+      this.onTrick?.(Number(b.dataset.level));
+    });
     $('btn-sound').addEventListener('click', () => {
       const on = !(this.settings.settings.sfx || this.settings.settings.music);
       this.settings.set('sfx', on);
@@ -228,7 +250,7 @@ export class UIManager {
     $('btn-rematch').addEventListener('click', () => {
       this.click();
       $('dlg-over').hidden = true;
-      this.onRestart?.();
+      (this.onRematch ?? this.onRestart)?.();
     });
     $('btn-over-menu').addEventListener('click', () => {
       this.click();
@@ -324,6 +346,97 @@ export class UIManager {
     $('stats-line').textContent = parts.join(' · ');
   }
 
+  /** Bests on the mini-game cards and the trick-shot level grid. */
+  setMiniBests(b: MiniBests) {
+    this.bests = b;
+    const set = (id: string, text: string) => { const el = document.querySelector(`[data-best="${id}"]`); if (el) el.textContent = text; };
+    set('targets', b.targets ? `Best ${b.targets}` : '');
+    set('carrom', b.carrom ? `Best ${b.carrom}` : '');
+    set('survival', b.survival ? `Best wave ${b.survival}` : '');
+    const stars = totalStars(b);
+    const solved = Object.keys(b.tricks).length;
+    set('tricks', stars ? `${stars} ★` : '');
+    $('levels-line').textContent = `${solved} of ${TRICK_LEVELS.length} solved · ${stars} of ${TRICK_LEVELS.length * 3} stars. Solve a level to open the next.`;
+    const grid = $('level-grid');
+    grid.innerHTML = '';
+    let nextMarked = false;
+    for (const lv of TRICK_LEVELS) {
+      const st = b.tricks[lv.id] ?? 0;
+      const open = isUnlocked(b, lv.id);
+      const btn = document.createElement('button');
+      btn.className = 'level';
+      btn.dataset.level = String(lv.id);
+      btn.disabled = !open;
+      if (open && !st && !nextMarked) { btn.classList.add('next'); nextMarked = true; }
+      btn.setAttribute('aria-label', `Level ${lv.id}, ${lv.name}${open ? (st ? `, ${st} of 3 stars` : ', not solved yet') : ', locked'}`);
+      btn.innerHTML = `<b>${lv.id}</b><span aria-hidden="true">${open ? '★'.repeat(st) + '☆'.repeat(3 - st) : '🔒'}</span>`;
+      grid.append(btn);
+    }
+  }
+
+  get miniBests() { return this.bests; }
+
+  /** HUD for a solo mini-game: the player's panel at the bottom, the goal on the top panel. */
+  setupMiniHud() {
+    this.lastHud = '';
+    const top = $('panel-top');
+    top.classList.remove('flip');
+    top.classList.add('info');
+    top.innerHTML = `<div class="who"><span class="name" data-info></span><span class="sub" data-info-sub></span></div>`;
+    const bottom = $('panel-bottom');
+    bottom.classList.remove('info');
+    bottom.innerHTML = `<span class="mini-puck white"></span><div class="who"><span class="name">You</span><span class="sub" data-sub></span></div><span class="count" data-count>0</span>`;
+  }
+
+  updateMiniHud(h: MiniHud) {
+    const key = `${h.score}|${h.sub}|${h.info}|${h.infoSub}|${h.clock === null ? '-' : Math.ceil(h.clock)}`;
+    if (key === this.lastHud) return;
+    this.lastHud = key;
+    const top = $('panel-top');
+    const info = top.querySelector('[data-info]');
+    if (!info) return;
+    info.textContent = h.info;
+    top.querySelector('[data-info-sub]')!.textContent = h.infoSub;
+    const bottom = $('panel-bottom');
+    const count = bottom.querySelector('[data-count]')!;
+    if (count.textContent !== h.score && count.textContent !== '0') {
+      bottom.classList.add('bump');
+      setTimeout(() => bottom.classList.remove('bump'), 450);
+    }
+    count.textContent = h.score;
+    bottom.querySelector('[data-sub]')!.textContent = h.sub;
+    const c = $('clock');
+    c.hidden = h.clock === null;
+    if (h.clock !== null) {
+      c.textContent = clock(h.clock);
+      c.classList.toggle('urgent', h.clock <= 5.5 && h.clock > 0);
+    }
+  }
+
+  /** Rename a panel (survival shows the wave on the AI's panel). */
+  labelPanel(side: 'top' | 'bottom', text: string) {
+    const n = $(side === 'top' ? 'panel-top' : 'panel-bottom').querySelector('.name');
+    if (n) n.textContent = text;
+  }
+
+  /** Result card for mini-games and survival runs. */
+  showMiniOver(r: MiniResult, button: string, extra: string | null = null) {
+    $('trophy').classList.toggle('draw', !r.win);
+    $('over-title').textContent = r.title;
+    $('over-sub').textContent = r.sub;
+    $('over-time-label').textContent = r.stats[0][0];
+    $('over-time').textContent = r.stats[0][1];
+    $('over-score-label').textContent = r.stats[1][0];
+    $('over-score').textContent = r.stats[1][1];
+    const ser = $('over-series');
+    ser.hidden = !extra;
+    ser.textContent = extra ?? '';
+    $('btn-rematch').textContent = button;
+    $('dlg-over').querySelector<HTMLElement>('.dialog')!.style.transform = '';
+    if (r.win) { this.confetti(); this.audio.victory(); } else this.audio.draw();
+    $('dlg-over').hidden = false;
+  }
+
   // ───────── HUD ─────────
   /** Place panels above/below the board and the pause/clock on the divider ends. */
   layoutHud() {
@@ -346,6 +459,8 @@ export class UIManager {
 
   setupHud(players: PlayerInfo[], mode: Mode) {
     this.lastHud = '';
+    $('panel-top').classList.remove('info');
+    $('clock').hidden = false;
     this.lastScores.clear();
     for (const p of players) {
       const el = $(p.side === 'top' ? 'panel-top' : 'panel-bottom');
@@ -411,6 +526,8 @@ export class UIManager {
     const trophy = $('trophy');
     trophy.classList.toggle('draw', o.kind !== 'win');
     const [a, b] = players;
+    $('over-time-label').textContent = 'Duration';
+    $('over-score-label').textContent = 'Score';
     $('over-score').textContent = `${scores[a.id]} – ${scores[b.id]}`;
     $('over-time').textContent = clock(duration);
     if (o.kind === 'win') {

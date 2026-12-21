@@ -111,3 +111,15 @@ Run each on a real phone. Tick when it behaves as described.
 **Audio**
 - [ ] Sound effects and music toggle and set volume independently; the menu speaker button mutes both.
 - [ ] Collisions, wall hits, sliding, band stretch/release, button clicks and victory are all audible and don't machine-gun on multi-hits.
+
+## Mini-games (December 2026)
+
+`tests/minigames.test.ts` and `tests/trick-solver.test.ts`
+- Bests: higher score kept, per-level stars, unlock order, bad saved data repaired.
+- Survival: waves only get harder (AI level, clock ≥ 30 s, your pucks ≤ 7, AI pucks ≥ 3); a draw survives, an AI win ends the run; GameManager gives each side its own puck count.
+- Target practice: values/radii, spawns stay in the far half and apart, a real shot through the slot scores and the spent puck returns, clock ends the run.
+- Pocket shot: rack layout, coin/queen points, striker foul returns home, a real shot breaks the rack, out-of-shots and board-cleared endings (with bonus).
+- Trick shots: 24 levels with ids 1..n, holes on the board, start puck clear of obstacles, every stored solution sinks on the real physics, 3/2/1 stars, three misses fail; each level still solvable with small aiming errors.
+- GameManager solo mode end to end with a stub renderer and audio (HUD, extras, result).
+
+Browser check (dev build, 375×812): Mini-games screen, Target practice, Pocket shot, Trick shot level 22 render; level 1 solved through real pointer input (anchor → pull → release) shows "Perfect shot!" and "Level 2"; a Survival wave runs to the "Run over" card without touching match stats.

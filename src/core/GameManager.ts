@@ -11,8 +11,9 @@ import { PowerUps } from './PowerUps';
 import { startPositions } from './PuckController';
 import { ScoreManager, type Outcome, type PlayerInfo, type PuckState, type Standing } from './ScoreManager';
 import { TerritoryManager } from './TerritoryManager';
+import type { MiniCtx, MiniGame, MiniHud, MiniResult } from '../minigames/MiniGame';
 
-export type Mode = 'ai' | 'local';
+export type Mode = 'ai' | 'local' | 'solo';
 export type MatchState = 'idle' | 'countdown' | 'playing' | 'paused' | 'ending' | 'over';
 
 export interface MatchOptions {
@@ -24,6 +25,10 @@ export interface MatchOptions {
   haptics: boolean;
   /** optional: orbs that give turbo shots or freeze the other player */
   powerUps?: boolean;
+  /** solo mode: the mini-game whose rules run on the board */
+  mini?: MiniGame;
+  /** pucks each side starts with (survival waves); default pucksPerPlayer */
+  puckCounts?: { p1: number; p2: number };
 }
 
 export interface HudData {
@@ -68,6 +73,9 @@ export class GameManager {
   onOver: ((o: Outcome, duration: number) => void) | null = null;
   onTransfer: ((player: PlayerInfo | null, side: Side) => void) | null = null;
   onPower: ((kind: 'turbo' | 'freeze', by: PlayerInfo) => void) | null = null;
+  onMiniHud: ((h: MiniHud) => void) | null = null;
+  onMiniOver: ((r: MiniResult, duration: number) => void) | null = null;
+  mini: MiniGame | null = null;
 
   constructor(private cfg: GameConfig, private renderer: Renderer, private audio: AudioManager) {}
 
@@ -78,7 +86,10 @@ export class GameManager {
   // ───────── lifecycle ─────────
   start(opts: MatchOptions) {
     this.opts = opts;
-    if (opts.mode === 'local') {
+    this.mini = opts.mode === 'solo' ? opts.mini ?? null : null;
+    if (opts.mode === 'solo') {
+      this.players = [{ id: 'p1', side: 'bottom', colour: 'white', name: 'You', isAI: false }];
+    } else if (opts.mode === 'local') {
       this.players = [
         { id: 'p1', side: 'top', colour: 'white', name: 'Player 1', isAI: false },
         { id: 'p2', side: 'bottom', colour: 'black', name: 'Player 2', isAI: false },
@@ -94,13 +105,14 @@ export class GameManager {
     this.territory = new TerritoryManager(this.physics.g);
     this.score = new ScoreManager(opts.rules, this.cfg.board.pucksPerPlayer);
     let id = 1;
-    for (const pl of this.players) {
-      for (const pos of startPositions(this.physics.g, pl.side, this.cfg.board.pucksPerPlayer)) {
+    for (const pl of this.mini ? [] : this.players) {
+      for (const pos of startPositions(this.physics.g, pl.side, opts.puckCounts?.[pl.id] ?? this.cfg.board.pucksPerPlayer)) {
         this.physics.addPuck({ id, owner: pl.id, colour: pl.colour, home: pl.side }, pos.x, pos.y);
         this.territory.register(id, pos.y);
         id++;
       }
     }
+    this.mini?.setup(this.miniCtx());
     this.physics.onImpact = (e) => {
       if (e.kind === 'puck') this.audio.puckHit(e.strength);
       else this.audio.wallHit(e.strength, e.kind);
@@ -164,6 +176,7 @@ export class GameManager {
   canGrab(player: PlayerInfo, id: number): boolean {
     const p = this.physics.pucks.get(id);
     if (!p || p.held) return false;
+    if (this.mini?.canGrab && !this.mini.canGrab(this.miniCtx(), id)) return false;
     return this.score.canControl(player, { id, owner: p.owner, zone: this.territory.zoneOf(id) });
   }
 
@@ -214,6 +227,7 @@ export class GameManager {
 
   /** Remember who shot a puck (for power-ups) and apply turbo to the launch. */
   private afterShot(puckId: number, player: PlayerInfo, shot: ShotResult) {
+    if (shot.valid && this.mini) this.mini.onShot(this.miniCtx(), puckId);
     if (!shot.valid || !this.power) return;
     this.shooter.set(puckId, player.id);
     const f = this.power.speedFactor(player.id, this.clock);
@@ -288,7 +302,13 @@ export class GameManager {
       }
       if (steps === ph.maxStepsPerFrame) this.acc = 0; // never spiral on a slow device
       this.trackTerritory(now);
-      if (this.state === 'playing') {
+      if (this.state === 'playing' && this.mini) {
+        this.clock += dt;
+        const ctx = this.miniCtx();
+        this.mini.update(ctx, dt);
+        const r = this.mini.result(ctx);
+        if (r) this.finishMini(r);
+      } else if (this.state === 'playing') {
         this.clock += dt;
         this.updatePower();
         const aiFrozen = !!this.ai && !!this.power?.isFrozen(this.players.find((p) => p.isAI)!.id, this.clock);
@@ -318,7 +338,7 @@ export class GameManager {
     for (const p of this.physics.pucks.values()) {
       const pos = p.body.getPosition();
       const ch = this.territory.update(p.id, pos.y);
-      if (!ch) continue;
+      if (!ch || this.mini) continue;
       const owner = this.players.find((pl) => pl.id === p.owner) ?? null;
       const scored = this.opts.rules === 'classic' ? ch.from !== ch.to : owner?.side === ch.from;
       if (scored) {
@@ -356,6 +376,31 @@ export class GameManager {
     this.onOver?.(o, this.clock);
   }
 
+  private finishMini(r: MiniResult) {
+    if (this.state === 'over') return;
+    this.state = 'over';
+    for (const pid of [...this.pointers.keys()]) this.cancelPointer(pid);
+    this.audio.setStretch(0);
+    this.onMiniOver?.(r, this.clock);
+  }
+
+  /** What a mini-game may see and do. */
+  private miniCtx(): MiniCtx {
+    return {
+      physics: this.physics,
+      territory: this.territory,
+      clock: this.clock,
+      effect: (x, y, big) => {
+        this.renderer.addTransfer(x, y, this.now);
+        if (big) this.renderer.addImpact(x, y, 8, this.now);
+      },
+      sound: (kind) => {
+        if (kind === 'foul') this.audio.wallHit(4, 'wall');
+        else this.audio.transfer();
+      },
+    };
+  }
+
   private updateAudio() {
     if (this.state !== 'playing' && this.state !== 'ending') {
       this.audio.setSlide(0);
@@ -379,6 +424,10 @@ export class GameManager {
   }
 
   private emitHud() {
+    if (this.mini) {
+      if (this.physics) this.onMiniHud?.(this.mini.hud(this.miniCtx()));
+      return;
+    }
     if (!this.onHud || !this.players.length) return;
     const pucks = this.puckStates();
     const timed = this.opts.matchLength > 0;
@@ -422,7 +471,8 @@ export class GameManager {
     const orb = this.power?.orb ? { x: this.power.orb.x, y: this.power.orb.y, kind: this.power.orb.kind } : null;
     const frozenSides = this.power ? this.players.filter((p) => this.power!.isFrozen(p.id, this.clock)).map((p) => p.side) : [];
     const turboSides = this.power ? this.players.filter((p) => this.power!.speedFactor(p.id, this.clock) > 1).map((p) => p.side) : [];
-    return { pucks, aims, time: now, hintSides, orb, frozenSides, turboSides };
+    const extras = this.mini?.extras() ?? null;
+    return { pucks, aims, time: now, hintSides, orb, frozenSides, turboSides, extras };
   }
 
   /** Aim guide: ray from the puck against the board's walls/divider, one bounce. */

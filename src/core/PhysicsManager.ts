@@ -1,4 +1,4 @@
-import { MouseJoint, Vec2, World, type Body, type Contact, type ContactImpulse } from 'planck';
+import { Box, Circle, MouseJoint, Vec2, World, type Body, type Contact, type ContactImpulse } from 'planck';
 import type { GameConfig, Side } from '../config';
 import { buildBoard, type BodyKind, type BodyTag } from './BoardController';
 import { computeShot, type ShotResult, type Vec } from './ElasticBandController';
@@ -20,6 +20,11 @@ export interface Hand {
   /** Puck centre when its back edge first met the band, or null if not touching. */
   anchor: Vec | null;
 }
+
+/** A static obstacle added by a mini-game (bars, bumpers). Angles in degrees. */
+export type Obstacle =
+  | { kind: 'box'; x: number; y: number; hw: number; hh: number; angle?: number }
+  | { kind: 'circle'; x: number; y: number; r: number };
 
 export interface PuckSnapshot {
   id: number;
@@ -63,6 +68,40 @@ export class PhysicsManager {
     const puck: Puck = { ...p, body, held: false, grace: false };
     this.pucks.set(p.id, puck);
     return puck;
+  }
+
+  /** Take one puck off the board (pocketed, sunk). */
+  removePuck(id: number) {
+    this.drop(id);
+    const p = this.pucks.get(id);
+    if (!p) return;
+    this.world.destroyBody(p.body);
+    this.pucks.delete(id);
+  }
+
+  /** Put a puck somewhere else at rest (mini-games return spent pucks). */
+  placePuck(id: number, x: number, y: number) {
+    this.drop(id);
+    const p = this.pucks.get(id);
+    if (!p) return;
+    p.body.setTransform(Vec2(x, y), 0);
+    p.body.setLinearVelocity(Vec2(0, 0));
+    p.body.setAngularVelocity(0);
+    p.body.setAwake(true);
+    p.grace = false;
+  }
+
+  /** Static obstacles behave like the frame (same bounce, same friction). */
+  readonly obstacles: Obstacle[] = [];
+  addObstacles(list: Obstacle[]) {
+    if (!list.length) return;
+    const body = this.world.createBody({ type: 'static', userData: { kind: 'wall' } as BodyTag });
+    const fx = { friction: this.cfg.physics.surfaceFriction, restitution: 0 };
+    for (const o of list) {
+      if (o.kind === 'circle') body.createFixture({ shape: new Circle(Vec2(o.x, o.y), o.r), ...fx });
+      else body.createFixture({ shape: new Box(o.hw, o.hh, Vec2(o.x, o.y), ((o.angle ?? 0) * Math.PI) / 180), ...fx });
+      this.obstacles.push(o);
+    }
   }
 
   clearPucks() {

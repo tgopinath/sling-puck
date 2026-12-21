@@ -2,6 +2,7 @@ import { PALETTE, type PuckColour, type Side } from '../config';
 import { bandShape, type ShotResult, type Vec } from '../core/ElasticBandController';
 import type { BoardGeometry } from '../core/geometry';
 import type { Textures } from './textures';
+import type { MiniExtras } from '../minigames/MiniGame';
 
 export interface RenderPuck {
   id: number;
@@ -28,6 +29,8 @@ export interface FrameState {
   orb?: { x: number; y: number; kind: 'turbo' | 'freeze' } | null;
   frozenSides?: Side[];
   turboSides?: Side[];
+  /** mini-games: targets, pockets, the trick-shot hole and obstacles */
+  extras?: MiniExtras | null;
 }
 
 export type Arena = 'wood' | 'sky';
@@ -432,6 +435,10 @@ export class Renderer {
       body.addColorStop(0, '#ffffff');
       body.addColorStop(0.55, PALETTE.white);
       body.addColorStop(1, '#d9d2c2');
+    } else if (colour === 'red') {
+      body.addColorStop(0, '#ff8a7a');
+      body.addColorStop(0.5, '#c0302a');
+      body.addColorStop(1, '#6e1210');
     } else {
       body.addColorStop(0, '#4a4a4a');
       body.addColorStop(0.5, '#2a2a2a');
@@ -496,6 +503,7 @@ export class Renderer {
     const s = this.scale;
     const r = this.g.r * s;
     const now = state.time;
+    if (state.extras) this.drawExtras(x, state.extras, now);
 
     // effects under pucks
     this.effects = this.effects.filter((e) => now - e.t0 < e.life);
@@ -642,6 +650,71 @@ export class Renderer {
     // aim indicators
     for (const aim of state.aims) this.drawAim(x, aim, state.pucks.find((p) => p.id === aim.puckId));
     this.drawPower(x, state);
+  }
+
+  /** Mini-game layer: pockets and holes (dark wells), numbered targets (rings), bars and bumpers. */
+  private drawExtras(x: CanvasRenderingContext2D, e: MiniExtras, now: number) {
+    const s = this.scale;
+    for (const z of e.zones) {
+      const p = this.toScreen(z.x, z.y);
+      const r = z.r * s;
+      if (z.kind === 'target') {
+        const pulse = reducedMotion() ? 0 : 0.04 * Math.sin(now * 3 + z.x);
+        const rr = r * (1 + pulse);
+        x.fillStyle = 'rgba(255, 246, 228, 0.86)';
+        x.beginPath(); x.arc(p.x, p.y, rr, 0, Math.PI * 2); x.fill();
+        x.strokeStyle = '#b8322b'; x.lineWidth = Math.max(2, rr * 0.16);
+        x.beginPath(); x.arc(p.x, p.y, rr * 0.86, 0, Math.PI * 2); x.stroke();
+        x.beginPath(); x.arc(p.x, p.y, rr * 0.5, 0, Math.PI * 2); x.stroke();
+        x.fillStyle = '#3a1c10';
+        x.font = `800 ${Math.round(rr * 0.78)}px Manrope, system-ui, sans-serif`;
+        x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.fillText(z.label ?? '', p.x, p.y + rr * 0.04);
+        continue;
+      }
+      // pocket / hole: a dark well with a brass rim
+      const well = x.createRadialGradient(p.x, p.y - r * 0.2, r * 0.1, p.x, p.y, r);
+      well.addColorStop(0, '#050302');
+      well.addColorStop(0.8, '#1a0f08');
+      well.addColorStop(1, '#3b2414');
+      x.fillStyle = well;
+      x.beginPath(); x.arc(p.x, p.y, r, 0, Math.PI * 2); x.fill();
+      x.strokeStyle = z.kind === 'hole' ? PALETTE.gold : 'rgba(201, 154, 69, 0.75)';
+      x.lineWidth = Math.max(2, r * 0.12);
+      x.beginPath(); x.arc(p.x, p.y, r, 0, Math.PI * 2); x.stroke();
+      if (z.kind === 'hole' && !reducedMotion()) {
+        x.strokeStyle = `rgba(201, 154, 69, ${0.25 + 0.25 * Math.sin(now * 3)})`;
+        x.lineWidth = 2;
+        x.beginPath(); x.arc(p.x, p.y, r * 1.3, 0, Math.PI * 2); x.stroke();
+      }
+    }
+    for (const o of e.obstacles) {
+      const p = this.toScreen(o.x, o.y);
+      x.save();
+      x.translate(p.x, p.y);
+      x.fillStyle = 'rgba(20, 10, 4, 0.35)';
+      if (o.kind === 'circle') {
+        const r = o.r * s;
+        x.beginPath(); x.arc(r * 0.12, r * 0.16, r, 0, Math.PI * 2); x.fill();
+        const g = x.createRadialGradient(-r * 0.3, -r * 0.35, r * 0.1, 0, 0, r);
+        g.addColorStop(0, '#e9c886'); g.addColorStop(0.6, PALETTE.gold); g.addColorStop(1, '#6d4c1c');
+        x.fillStyle = g;
+        x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.fill();
+      } else {
+        x.rotate(((o.angle ?? 0) * Math.PI) / 180);
+        const w = o.hw * s, h = o.hh * s;
+        x.fillRect(-w + h * 0.3, -h + h * 0.5, w * 2, h * 2);
+        const g = x.createLinearGradient(0, -h, 0, h);
+        g.addColorStop(0, '#6a4128'); g.addColorStop(1, PALETTE.darkWalnut);
+        x.fillStyle = g;
+        x.beginPath();
+        x.roundRect(-w, -h, w * 2, h * 2, Math.min(h, 6));
+        x.fill();
+        x.strokeStyle = 'rgba(201, 154, 69, 0.55)'; x.lineWidth = 1;
+        x.stroke();
+      }
+      x.restore();
+    }
   }
 
   /** Power-up orb, a frost veil over a frozen half and a warm edge on a turbo half. */

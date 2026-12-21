@@ -117,7 +117,7 @@ export function mergeConfig(base: GameConfig, patch: unknown): GameConfig {
 }
 
 export type Side = 'top' | 'bottom';
-export type PuckColour = 'white' | 'black';
+export type PuckColour = 'white' | 'black' | 'red';
 export type RuleSet = 'race' | 'classic';
 export type MatchLength = 0 | 30 | 60 | 90; // 0 = unlimited
 export type Difficulty = 'easy' | 'medium' | 'hard';

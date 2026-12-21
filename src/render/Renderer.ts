@@ -253,7 +253,7 @@ export class Renderer {
     }
     // Engraved name in each half
     x.fillStyle = 'rgba(75, 46, 32, 0.16)';
-    x.font = `600 ${Math.round(s * 0.62)}px Fraunces, Georgia, serif`;
+    x.font = `600 ${Math.round(s * 0.62)}px "BT Emoji", Fraunces, Georgia, serif`;
     x.textAlign = 'center';
     x.textBaseline = 'middle';
     x.save();
@@ -374,7 +374,7 @@ export class Renderer {
     x.strokeStyle = 'rgba(60, 130, 200, 0.25)'; x.lineWidth = Math.max(1, s * 0.05);
     roundRect(x, sx + s * 0.3, sy + s * 0.3, sw - s * 0.6, sh - s * 0.6, s * 0.28); x.stroke();
     x.fillStyle = 'rgba(60, 130, 200, 0.14)';
-    x.font = `600 ${Math.round(s * 0.62)}px Fraunces, Georgia, serif`;
+    x.font = `600 ${Math.round(s * 0.62)}px "BT Emoji", Fraunces, Georgia, serif`;
     x.textAlign = 'center'; x.textBaseline = 'middle';
     x.save(); x.translate(this.cx, this.cy + g.halfH * 0.42 * s); x.fillText('SKY ARENA', 0, 0); x.restore();
     x.save(); x.translate(this.cx, this.cy - g.halfH * 0.42 * s); x.rotate(Math.PI); x.fillText('SKY ARENA', 0, 0); x.restore();
@@ -667,7 +667,7 @@ export class Renderer {
         x.beginPath(); x.arc(p.x, p.y, rr * 0.86, 0, Math.PI * 2); x.stroke();
         x.beginPath(); x.arc(p.x, p.y, rr * 0.5, 0, Math.PI * 2); x.stroke();
         x.fillStyle = '#3a1c10';
-        x.font = `800 ${Math.round(rr * 0.78)}px Manrope, system-ui, sans-serif`;
+        x.font = `800 ${Math.round(rr * 0.78)}px "BT Emoji", Manrope, system-ui, sans-serif`;
         x.textAlign = 'center'; x.textBaseline = 'middle';
         x.fillText(z.label ?? '', p.x, p.y + rr * 0.04);
         continue;
@@ -742,7 +742,7 @@ export class Renderer {
     core.addColorStop(0, col[0]); core.addColorStop(1, col[1]);
     x.fillStyle = core; x.beginPath(); x.arc(p.x, p.y, r, 0, Math.PI * 2); x.fill();
     x.fillStyle = o.kind === 'turbo' ? '#5a3300' : '#0b3a5c';
-    x.font = `700 ${Math.round(r * 1.1)}px system-ui, sans-serif`;
+    x.font = `700 ${Math.round(r * 1.1)}px "BT Emoji", system-ui, sans-serif`;
     x.textAlign = 'center'; x.textBaseline = 'middle';
     x.fillText(o.kind === 'turbo' ? '⚡' : '❄', p.x, p.y + r * 0.05);
   }
@@ -793,7 +793,7 @@ export class Renderer {
     x.closePath();
     x.fill();
     // power label
-    x.font = `700 ${Math.round(s * 0.42)}px Manrope, system-ui, sans-serif`;
+    x.font = `700 ${Math.round(s * 0.42)}px "BT Emoji", Manrope, system-ui, sans-serif`;
     x.textAlign = 'center';
     x.textBaseline = 'middle';
     x.save();

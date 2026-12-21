@@ -1,0 +1,12 @@
+/* Realistic HD images for emojis (generated with ChatGPT). One tiny colour font per emoji; browsers load only the ones on screen. */
+@font-face{font-family:"BT Emoji";src:url("26a1.ttf") format("truetype");unicode-range:U+26A1;font-display:block}
+@font-face{font-family:"BT Emoji";src:url("2728.ttf") format("truetype");unicode-range:U+2728;font-display:block}
+@font-face{font-family:"BT Emoji";src:url("2744.ttf") format("truetype");unicode-range:U+2744;font-display:block}
+@font-face{font-family:"BT Emoji";src:url("1f3af.ttf") format("truetype");unicode-range:U+1F3AF;font-display:block}
+@font-face{font-family:"BT Emoji";src:url("1f3c6.ttf") format("truetype");unicode-range:U+1F3C6;font-display:block}
+@font-face{font-family:"BT Emoji";src:url("1f451.ttf") format("truetype");unicode-range:U+1F451;font-display:block}
+@font-face{font-family:"BT Emoji";src:url("1f465.ttf") format("truetype");unicode-range:U+1F465;font-display:block}
+@font-face{font-family:"BT Emoji";src:url("1f512.ttf") format("truetype");unicode-range:U+1F512;font-display:block}
+@font-face{font-family:"BT Emoji";src:url("1f51f.ttf") format("truetype");unicode-range:U+1F51F;font-display:block}
+@font-face{font-family:"BT Emoji";src:url("1f525.ttf") format("truetype");unicode-range:U+1F525;font-display:block}
+@font-face{font-family:"BT Emoji";src:url("1f947.ttf") format("truetype");unicode-range:U+1F947;font-display:block}

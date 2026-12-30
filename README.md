@@ -20,7 +20,7 @@ A premium wooden tabletop sling-puck game for phones (portrait 9:16). Stretch th
   - *Survival*: back-to-back timed waves vs the AI (colour race). Easy → Medium → Hard, then the clock shortens (60 → 30 s), you get more pucks to clear (up to 7) and the AI fewer (down to 3). Lose a wave and the run ends; best = waves survived.
   - *Trick shots*: 24 bank-shot puzzles (walls, bars, bumpers, the divider and the far band). One puck at a time, three shots, 1–3 stars; solving a level opens the next.
 
-Not added on purpose: global leaderboards (no server to stop fake scores). Mini-game bests are local too.
+- **Global leaderboards** (trophy button, top left of the menu): fastest win per AI level (today, this week, all time), Target practice, Pocket shot and Survival bests, and total Trick-shot stars, on the shared Baniantree boards (`src/services/Leaderboard.ts`, `src/ui/RanksView.ts`). Scores go through the Baniantree SDK: inside games.baniantreee.com they post to the player's Baniantree account, elsewhere as a guest from this device. There is no game server, so Firestore rules cap each board and only let a player raise their own best; scores only count on the standard table (normal speed, wooden board, default physics; fastest wins also need Colour race, no clock and no power-ups). Offline, the screen shows this device's bests and a note; device bests post to the all-time boards the next time the game opens online.
 
 ## Why not Unity
 

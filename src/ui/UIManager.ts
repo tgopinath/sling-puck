@@ -10,7 +10,7 @@ import type { MiniHud, MiniId, MiniResult } from '../minigames/MiniGame';
 import { isUnlocked, totalStars, type MiniBests } from '../minigames/bests';
 import { TRICK_LEVELS } from '../minigames/trickLevels';
 
-type ScreenId = 'splash' | 'menu' | 'setup' | 'howto' | 'settings' | 'tuning' | 'minis' | 'levels' | 'game';
+type ScreenId = 'splash' | 'menu' | 'setup' | 'howto' | 'settings' | 'tuning' | 'minis' | 'levels' | 'ranks' | 'game';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -63,6 +63,8 @@ export class UIManager {
   onRematch: (() => void) | null = null;
   onMini: ((id: MiniId) => void) | null = null;
   onTrick: ((levelId: number) => void) | null = null;
+  /** the Leaderboards screen was opened */
+  onRanks: (() => void) | null = null;
   private bests: MiniBests | null = null;
 
   constructor(private settings: SettingsManager, private audio: AudioManager, private renderer: Renderer) {
@@ -75,11 +77,12 @@ export class UIManager {
   show(id: ScreenId, push = true) {
     if (push && this.current !== id) this.history.push(this.current);
     this.current = id;
-    for (const s of ['splash', 'menu', 'setup', 'howto', 'settings', 'tuning', 'minis', 'levels'] as const) {
+    for (const s of ['splash', 'menu', 'setup', 'howto', 'settings', 'tuning', 'minis', 'levels', 'ranks'] as const) {
       $(`screen-${s}`).hidden = s !== id;
     }
     $('hud').hidden = id !== 'game';
     if (id === 'game') this.layoutHud();
+    if (id === 'ranks') this.onRanks?.();
   }
 
   back(): boolean {
@@ -101,7 +104,7 @@ export class UIManager {
     return true;
   }
 
-  private click() {
+  click() {
     this.audio.unlock();
     this.audio.click();
   }

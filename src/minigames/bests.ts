@@ -1,6 +1,6 @@
 import type { MiniId } from './MiniGame';
 
-/** Personal bests for the mini-games, saved on this device only (no global leaderboard on purpose). */
+/** Personal bests for the mini-games, saved on this device (also posted to the global leaderboards, see services/Leaderboard.ts). */
 export interface MiniBests {
   targets: number;
   carrom: number;

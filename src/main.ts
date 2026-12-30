@@ -26,7 +26,9 @@ import { PocketShot } from './minigames/PocketShot';
 import { TrickShots } from './minigames/TrickShots';
 import { TRICK_LEVELS } from './minigames/trickLevels';
 import { asMatchLength, survived, waveSpec } from './minigames/survival';
-import { normalizeBests, recordScore, recordTrick, type MiniBests } from './minigames/bests';
+import { normalizeBests, recordScore, recordTrick, totalStars, type MiniBests } from './minigames/bests';
+import { deviceBests, fastestBoard, postScore, standardMatch, standardTable, whenSdk } from './services/Leaderboard';
+import { RanksView } from './ui/RanksView';
 
 async function boot() {
   const save = new SaveManager();
@@ -69,6 +71,16 @@ async function boot() {
   let bests: MiniBests = normalizeBests(save.load('minibests', {}));
   ui.setMiniBests(bests);
   const saveBests = (b: MiniBests) => { bests = b; save.save('minibests', b); ui.setMiniBests(b); };
+
+  // Global leaderboards (shared Baniantree boards). Scores only count on the standard table.
+  const ranks = new RanksView((id) => deviceBests(stats, bests)[id] ?? null, () => ui.click());
+  ui.onRanks = () => void ranks.open();
+  const onStandardTable = () => standardTable(settings.settings, settings.config);
+  whenSdk(() => {
+    // bests from before leaderboards existed (or set offline) go to the all-time boards
+    if (!onStandardTable()) return;
+    for (const [id, v] of Object.entries(deviceBests(stats, bests))) postScore(id as Parameters<typeof postScore>[0], v, ['all']);
+  });
 
   /** Physics config for this device's speed / arena settings. */
   const matchConfig = () => {
@@ -165,6 +177,7 @@ async function boot() {
       if (r.win) {
         const { bests: nb, isNew } = recordTrick(bests, cur.level, r.score);
         saveBests(nb);
+        if (isNew && onStandardTable()) postScore('sling-tricks', totalStars(nb));
         if (isNew) extra = 'New best for this level';
         const next = TRICK_LEVELS.find((l) => l.id === cur.level + 1);
         if (next) { button = `Level ${next.id}`; ui.onRematch = () => startMini('tricks', next.id); }
@@ -173,6 +186,7 @@ async function boot() {
     } else {
       const { bests: nb, isNew } = recordScore(bests, cur.id, r.score);
       saveBests(nb);
+      if (onStandardTable()) postScore(cur.id === 'targets' ? 'sling-targets' : 'sling-carrom', r.score);
       if (isNew && r.score > 0) extra = 'New personal best';
       ui.onRematch = () => startMini(cur.id, 1);
     }
@@ -187,6 +201,7 @@ async function boot() {
       const reached = ok ? wave : wave - 1;
       const { bests: nb, isNew } = recordScore(bests, 'survival', reached);
       saveBests(nb);
+      if (onStandardTable()) postScore('sling-survival', reached);
       native.haptic(ok ? 'success' : 'light', settings.settings.haptics);
       const next = waveSpec(wave + 1);
       const r = ok
@@ -209,6 +224,7 @@ async function boot() {
       if (!stats.fastestWin || duration < stats.fastestWin) stats.fastestWin = duration;
       const bt = (stats.bestTimes ??= {});
       if (!bt[lastDiff] || duration < bt[lastDiff]!) bt[lastDiff] = duration;
+      if (standardMatch(settings.settings, settings.config)) postScore(fastestBoard(lastDiff), duration * 1000);
     }
     series = recordGame(series, o.kind === 'win' ? o.winner.id : null);
     const cupWon = series.length > 1 && series.champion !== null;

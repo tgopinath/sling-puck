@@ -68,7 +68,7 @@ export class RanksView {
       return;
     }
     if (!res.entries.length) {
-      list.innerHTML = `<div class="lb-note"><b>No scores ${this.period === 'all' ? 'yet' : PERIOD[this.period].toLowerCase()}</b><p>Set one and be first on the board.</p></div>`;
+      list.innerHTML = `<div class="lb-note"><b>${this.period === 'day' ? 'No scores today' : this.period === 'week' ? 'No scores this week' : 'No scores yet'}</b><p>Set one and be first on the board.</p></div>`;
       return;
     }
     const mine = res.entries.some((e) => e.mine);

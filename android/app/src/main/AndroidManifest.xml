@@ -34,6 +34,12 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+
+        <!-- Automatic updates (shared component, see AutoUpdate.java) -->
+        <provider
+            android:name="com.baniantree.update.AutoUpdate"
+            android:authorities="${applicationId}.autoupdate"
+            android:exported="false" />
     </application>
 
     <!-- Permissions -->
